@@ -3,8 +3,6 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-
 package org.lunaris.dolby.ui.components
 
 import android.content.Intent
@@ -170,7 +168,8 @@ fun CreditsDialog(
                         Spacer(modifier = Modifier.height(12.dp))
                         Text(
                             text = "Credits & Contributors",
-                            style = MaterialTheme.typography.headlineMediumEmphasized,
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                     }
@@ -251,7 +250,8 @@ fun CreditsDialog(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = "View on GitHub",
-                                        style = MaterialTheme.typography.titleMediumEmphasized,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onPrimaryContainer
                                     )
                                     Text(
@@ -272,7 +272,8 @@ fun CreditsDialog(
                     item {
                         Text(
                             text = "Main Contributors",
-                            style = MaterialTheme.typography.titleMediumEmphasized,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
                         )
@@ -283,7 +284,8 @@ fun CreditsDialog(
                     item {
                         Text(
                             text = "Translation Contributors",
-                            style = MaterialTheme.typography.titleMediumEmphasized,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
                         )
@@ -339,7 +341,8 @@ fun CreditsDialog(
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = "Missing your language?",
-                                            style = MaterialTheme.typography.titleMediumEmphasized,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.onPrimaryContainer
                                         )
                                         Spacer(modifier = Modifier.height(2.dp))
@@ -510,7 +513,8 @@ private fun ContributorCard(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = contributor.name,
-                    style = MaterialTheme.typography.titleMediumEmphasized,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
                     color = onContainer
                 )
                 Spacer(modifier = Modifier.height(2.dp))
@@ -618,7 +622,8 @@ private fun CompactTranslationCard(
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Text(
                         text = target.name,
-                        style = MaterialTheme.typography.titleSmallEmphasized,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
