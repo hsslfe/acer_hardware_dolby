@@ -13,16 +13,18 @@ import android.media.AudioManager
 import org.lunaris.dolby.DolbyConstants
 import org.lunaris.dolby.DolbyConstants.DsParam
 import org.lunaris.dolby.R
-import org.lunaris.dolby.audio.DolbyAudioEffect
+import android.util.Log
+import org.lunaris.dolby.audio.DolbyEffectController
 import org.lunaris.dolby.domain.models.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-class DolbyRepository(private val context: Context) : AutoCloseable {
+class DolbyRepository private constructor(private val context: Context) {
 
     private val audioManager = context.getSystemService(AudioManager::class.java)
-    private var dolbyEffect = createDolbyEffect()
+    private val dolbyEffect = DolbyEffectController()
+    private var lastConfirmedEnabled = false
     
     private val defaultPrefs = context.getSharedPreferences("dolby_prefs", Context.MODE_PRIVATE)
     private val presetsPrefs = context.getSharedPreferences(DolbyConstants.PREF_FILE_PRESETS, Context.MODE_PRIVATE)
@@ -36,37 +38,9 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
     val stereoWideningSupported = context.resources.getBoolean(R.bool.dolby_stereo_widening_supported)
     val volumeLevelerSupported = context.resources.getBoolean(R.bool.dolby_volume_leveler_supported)
     
-    private var isReleased = false
     
     private var cachedPresets: List<EqualizerPreset>? = null
     private val presetCacheLock = Any()
-
-    private fun createDolbyEffect(): DolbyAudioEffect {
-        return try {
-            DolbyAudioEffect(EFFECT_PRIORITY, audioSession = 0)
-        } catch (e: Exception) {
-            DolbyConstants.dlog(TAG, "Failed to create Dolby effect: ${e.message}")
-            throw e
-        }
-    }
-
-    private fun checkEffect() {
-        if (isReleased) {
-            DolbyConstants.dlog(TAG, "Repository released, skipping effect check")
-            return
-        }
-        
-        try {
-            if (!dolbyEffect.hasControl()) {
-                DolbyConstants.dlog(TAG, "Lost audio effect control, recreating")
-                dolbyEffect.release()
-                dolbyEffect = createDolbyEffect()
-                restoreSavedProfileIfNeeded()
-            }
-        } catch (e: Exception) {
-            DolbyConstants.dlog(TAG, "Error checking effect: ${e.message}")
-        }
-    }
 
     private fun readSavedProfile(): Int? {
         return defaultPrefs.getString(DolbyConstants.PREF_PROFILE, null)
@@ -120,12 +94,18 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
         }
     }
 
+    @Synchronized
     fun applySavedState() {
-    checkEffect()
-        val enabled = defaultPrefs.getBoolean(DolbyConstants.PREF_ENABLE, false)
-        dolbyEffect.dsOn = enabled
-        if (enabled) {
-            restoreSavedProfileIfNeeded()
+        try {
+            val enabled = defaultPrefs.getBoolean(DolbyConstants.PREF_ENABLE, false)
+            dolbyEffect.applyEnabledState(enabled)
+            lastConfirmedEnabled = enabled
+            if (enabled) {
+                restoreSavedProfileIfNeeded()
+            }
+        } catch (failure: Exception) {
+            // Existing playback and route callbacks can restore state when the effect is ready.
+            Log.w(TAG, "Unable to restore Dolby effect state", failure)
         }
     }
 
@@ -139,49 +119,50 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
         }
     }
 
+    @Synchronized
     fun updateSpeakerState() {
-        if (!isReleased) {
-            _isOnSpeaker.value = checkIsOnSpeaker()
+        _isOnSpeaker.value = checkIsOnSpeaker()
+    }
+
+    @Synchronized
+    fun getDolbyEnabled(): Boolean {
+        return try {
+            dolbyEffect.dsOn.also { lastConfirmedEnabled = it }
+        } catch (failure: Exception) {
+            Log.w(TAG, "Unable to read Dolby effect state", failure)
+            lastConfirmedEnabled
         }
     }
 
-    fun getDolbyEnabled(): Boolean {
+    /** Returns true only when the native effect confirms the requested state. */
+    @Synchronized
+    fun setDolbyEnabled(enabled: Boolean): Boolean {
         return try {
-            dolbyEffect.dsOn
-        } catch (e: Exception) {
-            DolbyConstants.dlog(TAG, "Error getting Dolby enabled state: ${e.message}")
+            dolbyEffect.applyEnabledState(enabled)
+            lastConfirmedEnabled = enabled
+            defaultPrefs.edit().putBoolean(DolbyConstants.PREF_ENABLE, enabled).apply()
+            true
+        } catch (failure: Exception) {
+            Log.w(TAG, "Unable to set Dolby effect state", failure)
             false
         }
     }
 
-    fun setDolbyEnabled(enabled: Boolean) {
-        if (isReleased) return
-        
-        try {
-            checkEffect()
-            dolbyEffect.dsOn = enabled
-            defaultPrefs.edit().putBoolean(DolbyConstants.PREF_ENABLE, enabled).apply()
-        } catch (e: Exception) {
-            DolbyConstants.dlog(TAG, "Error setting Dolby enabled: ${e.message}")
-        }
-    }
-
+    @Synchronized
     fun getCurrentProfile(): Int {
         return try {
-            checkEffect()
-            restoreSavedProfileIfNeeded()
-            dolbyEffect.profile
-        } catch (e: Exception) {
-            DolbyConstants.dlog(TAG, "Error getting current profile: ${e.message}")
-            0
+            // Reading a profile must not write settings or re-create competing effects.
+            dolbyEffect.profile.also { _currentProfile.value = it }
+        } catch (failure: Exception) {
+            DolbyConstants.dlog(TAG, "Error getting current profile: ${failure.message}")
+            _currentProfile.value
         }
     }
 
+    @Synchronized
     fun setCurrentProfile(profile: Int) {
-        if (isReleased) return
         
         try {
-            checkEffect()
             dolbyEffect.profile = profile
             defaultPrefs.edit().putString(DolbyConstants.PREF_PROFILE, profile.toString()).apply()
             if (!verifyProfileSaved(profile)) {
@@ -212,6 +193,7 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
         }
     }
 
+    @Synchronized
     fun verifyProfileSaved(profile: Int): Boolean {
         val prefs = defaultPrefs.getString(DolbyConstants.PREF_PROFILE, "0")?.toIntOrNull()
         val saved = prefs == profile
@@ -223,6 +205,7 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
         return context.getSharedPreferences("profile_$profile", Context.MODE_PRIVATE)
     }
 
+    @Synchronized
     fun getBandMode(): BandMode {
         val mode = defaultPrefs.getString(DolbyConstants.PREF_BAND_MODE, "10")
         return when (mode) {
@@ -233,10 +216,12 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
         }
     }
 
+    @Synchronized
     fun setBandMode(mode: BandMode) {
         defaultPrefs.edit().putString(DolbyConstants.PREF_BAND_MODE, mode.value).apply()
     }
 
+    @Synchronized
     fun getBassEnhancerEnabled(profile: Int): Boolean {
         return try {
             dolbyEffect.getDapParameterBool(DsParam.BASS_ENHANCER_ENABLE, profile)
@@ -246,11 +231,10 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
         }
     }
 
+    @Synchronized
     fun setBassEnhancerEnabled(profile: Int, enabled: Boolean) {
-        if (isReleased) return
         
         try {
-            checkEffect()
             dolbyEffect.setDapParameter(DsParam.BASS_ENHANCER_ENABLE, enabled, profile)
             getProfilePrefs(profile).edit().putBoolean(DolbyConstants.PREF_BASS, enabled).apply()
         } catch (e: Exception) {
@@ -258,18 +242,20 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
         }
     }
 
+    @Synchronized
     fun getBassLevel(profile: Int): Int {
         val prefs = getProfilePrefs(profile)
         return prefs.getInt(DolbyConstants.PREF_BASS_LEVEL, 0)
     }
 
+    @Synchronized
     fun getBassCurve(profile: Int): Int {
         val prefs = getProfilePrefs(profile)
         return prefs.getInt(DolbyConstants.PREF_BASS_CURVE, 0)
     }
 
+    @Synchronized
     fun setBassCurve(profile: Int, curve: Int) {
-        if (isReleased) return
         
         try {
             val prefs = getProfilePrefs(profile)
@@ -280,7 +266,6 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
             prefs.edit().putInt(DolbyConstants.PREF_BASS_CURVE, curve).apply()
 
             if (level <= 0) return
-            checkEffect()
             val currentGains = dolbyEffect.getDapParameter(DsParam.GEQ_BAND_GAINS, profile)
             val modifiedGains = currentGains.copyOf()
             applyBassCurve(modifiedGains, level, previousCurve, -1)
@@ -305,8 +290,8 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
         }
     }
 
+    @Synchronized
     fun setBassLevel(profile: Int, level: Int) {
-        if (isReleased) return
         
         DolbyConstants.dlog(TAG, "setBassLevel: profile=$profile level=$level")
 
@@ -323,7 +308,6 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
             
             setBassEnhancerEnabled(profile, level > 0)
             
-            checkEffect()
             val currentGains = dolbyEffect.getDapParameter(DsParam.GEQ_BAND_GAINS, profile)
             val modifiedGains = currentGains.copyOf()
             
@@ -352,22 +336,25 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
         }
     }
 
+    @Synchronized
     fun getTrebleEnhancerEnabled(profile: Int): Boolean {
         val prefs = getProfilePrefs(profile)
         return prefs.getBoolean(DolbyConstants.PREF_TREBLE, false)
     }
 
+    @Synchronized
     fun setTrebleEnhancerEnabled(profile: Int, enabled: Boolean) {
         getProfilePrefs(profile).edit().putBoolean(DolbyConstants.PREF_TREBLE, enabled).apply()
     }
 
+    @Synchronized
     fun getTrebleLevel(profile: Int): Int {
         val prefs = getProfilePrefs(profile)
         return prefs.getInt(DolbyConstants.PREF_TREBLE_LEVEL, 0)
     }
 
+    @Synchronized
     fun setTrebleLevel(profile: Int, level: Int) {
-        if (isReleased) return
         
         DolbyConstants.dlog(TAG, "setTrebleLevel: profile=$profile level=$level")
 
@@ -383,7 +370,6 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
             prefs.edit().putInt(DolbyConstants.PREF_TREBLE_LEVEL, level).apply()
             setTrebleEnhancerEnabled(profile, level > 0)
 
-            checkEffect()
             val currentGains = dolbyEffect.getDapParameter(DsParam.GEQ_BAND_GAINS, profile)
             val modifiedGains = currentGains.copyOf()
 
@@ -422,6 +408,7 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
         }
     }
 
+    @Synchronized
     fun getVolumeLevelerEnabled(profile: Int): Boolean {
         if (!volumeLevelerSupported) return false
         return try {
@@ -432,11 +419,11 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
         }
     }
 
+    @Synchronized
     fun setVolumeLevelerEnabled(profile: Int, enabled: Boolean) {
-        if (!volumeLevelerSupported || isReleased) return
+        if (!volumeLevelerSupported) return
         
         try {
-            checkEffect()
             dolbyEffect.setDapParameter(DsParam.VOLUME_LEVELER_ENABLE, enabled, profile)
             getProfilePrefs(profile).edit().putBoolean(DolbyConstants.PREF_VOLUME, enabled).apply()
         } catch (e: Exception) {
@@ -444,6 +431,7 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
         }
     }
 
+    @Synchronized
     fun getIeqPreset(profile: Int): Int {
         return try {
             dolbyEffect.getDapParameterInt(DsParam.IEQ_PRESET, profile)
@@ -453,11 +441,10 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
         }
     }
 
+    @Synchronized
     fun setIeqPreset(profile: Int, preset: Int) {
-        if (isReleased) return
         
         try {
-            checkEffect()
             dolbyEffect.setDapParameter(DsParam.IEQ_PRESET, preset, profile)
             getProfilePrefs(profile).edit().putString(DolbyConstants.PREF_IEQ, preset.toString()).apply()
         } catch (e: Exception) {
@@ -465,6 +452,7 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
         }
     }
 
+    @Synchronized
     fun getHeadphoneVirtualizerEnabled(profile: Int): Boolean {
         return try {
             dolbyEffect.getDapParameterBool(DsParam.HEADPHONE_VIRTUALIZER, profile)
@@ -474,11 +462,10 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
         }
     }
 
+    @Synchronized
     fun setHeadphoneVirtualizerEnabled(profile: Int, enabled: Boolean) {
-        if (isReleased) return
         
         try {
-            checkEffect()
             dolbyEffect.setDapParameter(DsParam.HEADPHONE_VIRTUALIZER, enabled, profile)
             getProfilePrefs(profile).edit().putBoolean(DolbyConstants.PREF_HP_VIRTUALIZER, enabled).apply()
         } catch (e: Exception) {
@@ -486,6 +473,7 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
         }
     }
 
+    @Synchronized
     fun getSpeakerVirtualizerEnabled(profile: Int): Boolean {
         return try {
             dolbyEffect.getDapParameterBool(DsParam.SPEAKER_VIRTUALIZER, profile)
@@ -495,11 +483,10 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
         }
     }
 
+    @Synchronized
     fun setSpeakerVirtualizerEnabled(profile: Int, enabled: Boolean) {
-        if (isReleased) return
         
         try {
-            checkEffect()
             dolbyEffect.setDapParameter(DsParam.SPEAKER_VIRTUALIZER, enabled, profile)
             getProfilePrefs(profile).edit().putBoolean(DolbyConstants.PREF_SPK_VIRTUALIZER, enabled).apply()
         } catch (e: Exception) {
@@ -507,6 +494,7 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
         }
     }
 
+    @Synchronized
     fun getStereoWideningAmount(profile: Int): Int {
         if (!stereoWideningSupported) return 0
         return try {
@@ -517,11 +505,11 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
         }
     }
 
+    @Synchronized
     fun setStereoWideningAmount(profile: Int, amount: Int) {
-        if (!stereoWideningSupported || isReleased) return
+        if (!stereoWideningSupported) return
         
         try {
-            checkEffect()
             dolbyEffect.setDapParameter(DsParam.STEREO_WIDENING_AMOUNT, amount, profile)
             getProfilePrefs(profile).edit().putInt(DolbyConstants.PREF_STEREO_WIDENING, amount).apply()
         } catch (e: Exception) {
@@ -529,6 +517,7 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
         }
     }
 
+    @Synchronized
     fun getDialogueEnhancerEnabled(profile: Int): Boolean {
         return try {
             dolbyEffect.getDapParameterBool(DsParam.DIALOGUE_ENHANCER_ENABLE, profile)
@@ -538,11 +527,10 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
         }
     }
 
+    @Synchronized
     fun setDialogueEnhancerEnabled(profile: Int, enabled: Boolean) {
-        if (isReleased) return
         
         try {
-            checkEffect()
             dolbyEffect.setDapParameter(DsParam.DIALOGUE_ENHANCER_ENABLE, enabled, profile)
             getProfilePrefs(profile).edit().putBoolean(DolbyConstants.PREF_DIALOGUE, enabled).apply()
         } catch (e: Exception) {
@@ -550,6 +538,7 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
         }
     }
 
+    @Synchronized
     fun getDialogueEnhancerAmount(profile: Int): Int {
         return try {
             dolbyEffect.getDapParameterInt(DsParam.DIALOGUE_ENHANCER_AMOUNT, profile)
@@ -559,11 +548,10 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
         }
     }
 
+    @Synchronized
     fun setDialogueEnhancerAmount(profile: Int, amount: Int) {
-        if (isReleased) return
         
         try {
-            checkEffect()
             dolbyEffect.setDapParameter(DsParam.DIALOGUE_ENHANCER_AMOUNT, amount, profile)
             getProfilePrefs(profile).edit().putInt(DolbyConstants.PREF_DIALOGUE_AMOUNT, amount).apply()
         } catch (e: Exception) {
@@ -571,6 +559,7 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
         }
     }
 
+    @Synchronized
     fun getEqualizerGains(profile: Int, bandMode: BandMode): List<BandGain> {
         return try {
             val gains = dolbyEffect.getDapParameter(DsParam.GEQ_BAND_GAINS, profile)
@@ -586,11 +575,10 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
         }
     }
 
+    @Synchronized
     fun setEqualizerGains(profile: Int, bandGains: List<BandGain>, bandMode: BandMode) {
-        if (isReleased) return
         
         try {
-            checkEffect()
             val gains = serializeGains(bandGains, bandMode)
             dolbyEffect.setDapParameter(DsParam.GEQ_BAND_GAINS, gains, profile)
             val gainsString = gains.joinToString(",")
@@ -600,6 +588,7 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
         }
     }
 
+    @Synchronized
     fun getPresetName(profile: Int): String {
         return try {
             val gains = dolbyEffect.getDapParameter(DsParam.GEQ_BAND_GAINS, profile)
@@ -655,6 +644,7 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
         return g1.zip(g2).all { (a, b) -> kotlin.math.abs(a - b) <= 1 }
     }
 
+    @Synchronized
     fun getUserPresets(): List<EqualizerPreset> {
         synchronized(presetCacheLock) {
             cachedPresets?.let { return it }
@@ -702,6 +692,7 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
         }
     }
 
+    @Synchronized
     fun addUserPreset(name: String, bandGains: List<BandGain>, bandMode: BandMode) {
         try {
             val gains = serializeGains(bandGains, bandMode).joinToString(",")
@@ -716,6 +707,7 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
         }
     }
 
+    @Synchronized
     fun deleteUserPreset(name: String) {
         try {
             presetsPrefs.edit().remove(name).apply()
@@ -728,11 +720,10 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
         }
     }
 
+    @Synchronized
     fun resetProfile(profile: Int) {
-        if (isReleased) return
         
         try {
-            checkEffect()
             dolbyEffect.resetProfileSpecificSettings(profile)
             context.deleteSharedPreferences("profile_$profile")
         } catch (e: Exception) {
@@ -740,11 +731,10 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
         }
     }
 
+    @Synchronized
     fun resetAllProfiles() {
-        if (isReleased) return
         
         try {
-            checkEffect()
             context.resources.getStringArray(R.array.dolby_profile_values)
                 .map { it.toInt() }
                 .forEach { resetProfile(it) }
@@ -823,22 +813,25 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
         return result
     }
 
+    @Synchronized
     fun getMidEnhancerEnabled(profile: Int): Boolean {
         val prefs = getProfilePrefs(profile)
         return prefs.getBoolean(DolbyConstants.PREF_MID, false)
     }
 
+    @Synchronized
     fun setMidEnhancerEnabled(profile: Int, enabled: Boolean) {
         getProfilePrefs(profile).edit().putBoolean(DolbyConstants.PREF_MID, enabled).apply()
     }
 
+    @Synchronized
     fun getMidLevel(profile: Int): Int {
         val prefs = getProfilePrefs(profile)
         return prefs.getInt(DolbyConstants.PREF_MID_LEVEL, 0)
     }
 
+    @Synchronized
     fun setMidLevel(profile: Int, level: Int) {
-        if (isReleased) return
         
         DolbyConstants.dlog(TAG, "setMidLevel: profile=$profile level=$level")
 
@@ -854,7 +847,6 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
             prefs.edit().putInt(DolbyConstants.PREF_MID_LEVEL, level).apply()
             setMidEnhancerEnabled(profile, level > 0)
 
-            checkEffect()
             val currentGains = dolbyEffect.getDapParameter(DsParam.GEQ_BAND_GAINS, profile)
             val modifiedGains = currentGains.copyOf()
 
@@ -893,25 +885,15 @@ class DolbyRepository(private val context: Context) : AutoCloseable {
         }
     }
     
-    private fun release() {
-        if (!isReleased) {
-            DolbyConstants.dlog(TAG, "Releasing repository resources")
-            isReleased = true
-            try {
-                dolbyEffect.release()
-            } catch (e: Exception) {
-                DolbyConstants.dlog(TAG, "Error releasing effect: ${e.message}")
-            }
-        }
-    }
-    
-    override fun close() {
-        release()
-    }
-
     companion object {
         private const val TAG = "DolbyRepository"
-        private const val EFFECT_PRIORITY = 100
+        @Volatile
+        private var instance: DolbyRepository? = null
+
+        fun getInstance(context: Context): DolbyRepository =
+            instance ?: synchronized(this) {
+                instance ?: DolbyRepository(context.applicationContext).also { instance = it }
+            }
         
         private const val BASS_GAIN_MULTIPLIER = 1.4f
         private const val MID_GAIN_MULTIPLIER = 1.3f

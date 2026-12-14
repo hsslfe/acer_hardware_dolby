@@ -115,7 +115,7 @@ class DeviceStateManager(private val context: Context) {
             val enabled = prefs.getBoolean(KEY_DOLBY_ENABLED, true)
             val profile = prefs.getInt(KEY_PROFILE, 0)
 
-            repository.setDolbyEnabled(enabled)
+            if (!repository.setDolbyEnabled(enabled)) return false
             repository.setCurrentProfile(profile)
 
             repository.setIeqPreset(profile, prefs.getInt(KEY_IEQ, 0))

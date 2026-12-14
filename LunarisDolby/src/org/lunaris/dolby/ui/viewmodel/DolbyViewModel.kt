@@ -17,10 +17,14 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 class DolbyViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val repository = DolbyRepository(application)
+    private val repository = DolbyRepository.getInstance(application)
 
     private val _uiState = MutableStateFlow<DolbyUiState>(DolbyUiState.Loading)
     val uiState: StateFlow<DolbyUiState> = _uiState.asStateFlow()
@@ -28,6 +32,8 @@ class DolbyViewModel(application: Application) : AndroidViewModel(application) {
     
     private var speakerStateJob: Job? = null
     private var profileChangeJob: Job? = null
+    private var settingsLoadJob: Job? = null
+    private val enableMutex = Mutex()
     @Volatile private var isCleared = false
 
     init {
@@ -62,68 +68,83 @@ class DolbyViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun loadSettings() {
-        if (isCleared) {
-            DolbyConstants.dlog(TAG, "ViewModel cleared, skipping loadSettings")
-            return
-        }
-        
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val enabled = repository.getDolbyEnabled()
-                val profile = repository.getCurrentProfile()
-                val bandMode = repository.getBandMode()
-                
-                val settings = DolbySettings(
-                    enabled = enabled,
-                    currentProfile = profile,
-                    bassEnhancerEnabled = repository.getBassEnhancerEnabled(profile),
-                    volumeLevelerEnabled = repository.getVolumeLevelerEnabled(profile),
-                    bandMode = bandMode
-                )
-                
-                val profileSettings = ProfileSettings(
-                    profile = profile,
-                    ieqPreset = repository.getIeqPreset(profile),
-                    headphoneVirtualizerEnabled = repository.getHeadphoneVirtualizerEnabled(profile),
-                    speakerVirtualizerEnabled = repository.getSpeakerVirtualizerEnabled(profile),
-                    stereoWideningAmount = repository.getStereoWideningAmount(profile),
-                    dialogueEnhancerEnabled = repository.getDialogueEnhancerEnabled(profile),
-                    dialogueEnhancerAmount = repository.getDialogueEnhancerAmount(profile),
-                    bassLevel = repository.getBassLevel(profile),
-                    midLevel = repository.getMidLevel(profile),
-                    trebleLevel = repository.getTrebleLevel(profile),
-                    bassCurve = repository.getBassCurve(profile)
-                )
-                
-                if (!isCleared) {
-                    _uiState.value = DolbyUiState.Success(
-                        settings = settings,
-                        profileSettings = profileSettings,
-                        currentPresetName = repository.getPresetName(profile),
-                        isOnSpeaker = repository.isOnSpeaker.value
-                    )
-                }
-            } catch (e: Exception) {
-                if (!isCleared) {
-                    DolbyConstants.dlog(TAG, "Error loading settings: ${e.message}")
-                    _uiState.value = DolbyUiState.Error(e.message ?: "Unknown error")
+        // Only the latest request may publish a UI snapshot, even if native reads finish late.
+        viewModelScope.launch {
+            if (isCleared) return@launch
+            settingsLoadJob?.cancel()
+            settingsLoadJob = viewModelScope.launch {
+                try {
+                    val state = withContext(Dispatchers.IO) {
+                        synchronized(repository) {
+                            val enabled = repository.getDolbyEnabled()
+                            val profile = repository.getCurrentProfile()
+                            val bandMode = repository.getBandMode()
+
+                            val settings = DolbySettings(
+                                enabled = enabled,
+                                currentProfile = profile,
+                                bassEnhancerEnabled = repository.getBassEnhancerEnabled(profile),
+                                volumeLevelerEnabled = repository.getVolumeLevelerEnabled(profile),
+                                bandMode = bandMode
+                            )
+
+                            val profileSettings = ProfileSettings(
+                                profile = profile,
+                                ieqPreset = repository.getIeqPreset(profile),
+                                headphoneVirtualizerEnabled = repository.getHeadphoneVirtualizerEnabled(profile),
+                                speakerVirtualizerEnabled = repository.getSpeakerVirtualizerEnabled(profile),
+                                stereoWideningAmount = repository.getStereoWideningAmount(profile),
+                                dialogueEnhancerEnabled = repository.getDialogueEnhancerEnabled(profile),
+                                dialogueEnhancerAmount = repository.getDialogueEnhancerAmount(profile),
+                                bassLevel = repository.getBassLevel(profile),
+                                midLevel = repository.getMidLevel(profile),
+                                trebleLevel = repository.getTrebleLevel(profile),
+                                bassCurve = repository.getBassCurve(profile)
+                            )
+                            DolbyUiState.Success(
+                                settings = settings,
+                                profileSettings = profileSettings,
+                                currentPresetName = repository.getPresetName(profile),
+                                isOnSpeaker = repository.isOnSpeaker.value
+                            )
+                        }
+                    }
+                    if (!isCleared) _uiState.value = state
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    if (!isCleared) {
+                        DolbyConstants.dlog(TAG, "Error loading settings: ${failure.message}")
+                        _uiState.value = DolbyUiState.Error(failure.message ?: "Unknown error")
+                    }
                 }
             }
         }
     }
 
     fun setDolbyEnabled(enabled: Boolean) {
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                repository.setDolbyEnabled(enabled)
-                if (enabled) {
-                    DolbyEffectService.start(getApplication())
-                } else {
-                    DolbyEffectService.stop(getApplication())
+        viewModelScope.launch {
+            enableMutex.withLock {
+                if (isCleared) return@withLock
+                settingsLoadJob?.cancel()
+                try {
+                    val applied = withContext(Dispatchers.IO) {
+                        repository.setDolbyEnabled(enabled)
+                    }
+                    if (applied) {
+                        if (enabled) {
+                            DolbyEffectService.start(getApplication())
+                        } else {
+                            DolbyEffectService.stop(getApplication())
+                        }
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    DolbyConstants.dlog(TAG, "Error setting Dolby enabled: ${failure.message}")
+                } finally {
+                    if (!isCleared) loadSettings()
                 }
-                loadSettings()
-            } catch (e: Exception) {
-                DolbyConstants.dlog(TAG, "Error setting Dolby enabled: ${e.message}")
             }
         }
     }
@@ -321,7 +342,8 @@ class DolbyViewModel(application: Application) : AndroidViewModel(application) {
         speakerStateJob = null
         profileChangeJob?.cancel()
         profileChangeJob = null
-        repository.close()
+        settingsLoadJob?.cancel()
+        settingsLoadJob = null
         super.onCleared()
     }
     

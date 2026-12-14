@@ -10,6 +10,9 @@ import org.lunaris.dolby.DolbyConstants
 import org.lunaris.dolby.DolbyConstants.DsParam
 import java.util.UUID
 
+internal class DolbyEffectCommandException(val status: Int) :
+    RuntimeException("Dolby effect operation failed with status $status")
+
 class DolbyAudioEffect(priority: Int, audioSession: Int) : AudioEffect(
     EFFECT_TYPE_NULL, EFFECT_TYPE_DAP, priority, audioSession
 ) {
@@ -18,7 +21,7 @@ class DolbyAudioEffect(priority: Int, audioSession: Int) : AudioEffect(
         get() = getIntParam(EFFECT_PARAM_ENABLE) == 1
         set(value) {
             setIntParam(EFFECT_PARAM_ENABLE, if (value) 1 else 0)
-            enabled = value
+            checkCommandStatus(setEnabled(value))
         }
 
     var profile: Int
@@ -27,19 +30,28 @@ class DolbyAudioEffect(priority: Int, audioSession: Int) : AudioEffect(
             setIntParam(EFFECT_PARAM_PROFILE, value)
         }
 
+    private fun checkCommandStatus(status: Int) {
+        if (status == AudioEffect.ERROR_DEAD_OBJECT ||
+            status == AudioEffect.ERROR_INVALID_OPERATION
+        ) {
+            throw DolbyEffectCommandException(status)
+        }
+        checkStatus(status)
+    }
+
     private fun setIntParam(param: Int, value: Int) {
         DolbyConstants.dlog(TAG, "setIntParam($param, $value)")
         val buf = ByteArray(12)
         int32ToByteArray(param, buf, 0)
         int32ToByteArray(1, buf, 4)
         int32ToByteArray(value, buf, 8)
-        checkStatus(setParameter(EFFECT_PARAM_CPDP_VALUES, buf))
+        checkCommandStatus(setParameter(EFFECT_PARAM_CPDP_VALUES, buf))
     }
 
     private fun getIntParam(param: Int): Int {
         val buf = ByteArray(12)
         int32ToByteArray(param, buf, 0)
-        checkStatus(getParameter(EFFECT_PARAM_CPDP_VALUES + param, buf))
+        checkCommandStatus(getParameter(EFFECT_PARAM_CPDP_VALUES + param, buf))
         return byteArrayToInt32(buf).also {
             DolbyConstants.dlog(TAG, "getIntParam($param): $it")
         }
@@ -59,7 +71,7 @@ class DolbyAudioEffect(priority: Int, audioSession: Int) : AudioEffect(
         int32ToByteArray(profile, buf, 8)
         int32ToByteArray(param.id, buf, 12)
         int32ArrayToByteArray(values, buf, 16)
-        checkStatus(setParameter(EFFECT_PARAM_CPDP_VALUES, buf))
+        checkCommandStatus(setParameter(EFFECT_PARAM_CPDP_VALUES, buf))
     }
 
     fun setDapParameter(param: DsParam, enable: Boolean, profile: Int = this.profile) =
@@ -73,7 +85,7 @@ class DolbyAudioEffect(priority: Int, audioSession: Int) : AudioEffect(
         val length = param.length
         val buf = ByteArray((length + 2) * 4)
         val p = (param.id shl 16) + (profile shl 8) + EFFECT_PARAM_GET_PROFILE_PARAMETER
-        checkStatus(getParameter(p, buf))
+        checkCommandStatus(getParameter(p, buf))
         return byteArrayToInt32Array(buf, length)
     }
 
