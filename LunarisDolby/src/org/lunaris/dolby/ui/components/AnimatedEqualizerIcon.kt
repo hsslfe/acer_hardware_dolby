@@ -90,27 +90,35 @@ fun AnimatedWaveformBanner(
     barCount: Int = 56,
     animated: Boolean = true
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "waveform_banner")
-
-    val phase by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2f * Math.PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2600, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "waveform_phase"
+    val activity = animateFloatAsState(
+        targetValue = if (animated) 1f else 0f,
+        animationSpec = tween(360, easing = FastOutSlowInEasing),
+        label = "waveform_activity"
     )
+    // Keep the current phase while settling, then dispose the infinite transition.
+    val settling by remember(activity) { derivedStateOf { activity.value > 0f } }
+    val motion = if (animated || settling) rememberWaveMotion() else null
 
-    val swell by infiniteTransition.animateFloat(
-        initialValue = 0.82f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1900, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "waveform_swell"
-    )
+    // Cache the two profiles so each frame only needs the moving ripple and blend.
+    val activeLevels = remember(barCount) {
+        FloatArray(barCount) { index ->
+            val position = (index + 0.5f) / barCount
+            (
+                gaussian(position, 0.34f, 0.13f) * 0.95f +
+                gaussian(position, 0.62f, 0.11f) * 0.78f +
+                gaussian(position, 0.48f, 0.05f) * 0.45f +
+                gaussian(position, 0.82f, 0.09f) * 0.30f +
+                gaussian(position, 0.14f, 0.10f) * 0.26f
+            ).coerceIn(0f, 1f)
+        }
+    }
+    val idleLevels = remember(barCount) {
+        FloatArray(barCount) { index ->
+            // Mirror the taper exactly and round the crest without clipping it flat.
+            val distance = minOf(index, barCount - 1 - index).toFloat() / barCount
+            0.04f + 0.96f * sin(Math.PI * distance).toFloat().pow(1.45f)
+        }
+    }
 
     Canvas(modifier = modifier) {
         val canvasWidth = size.width
@@ -123,32 +131,22 @@ fun AnimatedWaveformBanner(
         val radius = barWidth / 2f
         val maxHalfHeight = centerY * 0.86f
 
+        val mix = activity.value
+        val phase = motion?.phase?.value ?: 0f
+        val swell = motion?.swell?.value ?: 0f
+
         for (index in 0 until barCount) {
             val position = (index + 0.5f) / barCount
             val centerX = position * canvasWidth
 
-            val envelope = (
-                gaussian(position, 0.34f, 0.13f) * 0.95f +
-                gaussian(position, 0.62f, 0.11f) * 0.78f +
-                gaussian(position, 0.48f, 0.05f) * 0.45f +
-                gaussian(position, 0.82f, 0.09f) * 0.30f +
-                gaussian(position, 0.14f, 0.10f) * 0.26f
-            ).coerceIn(0f, 1f)
-
-            val ripple = if (animated) {
-                0.72f + 0.28f * sin(phase + position * 14f)
-            } else {
-                0.85f
-            }
-            val level = envelope * ripple * if (animated) swell else 0.9f
-            val halfHeight = maxHalfHeight * level
-
-            val alpha = (0.28f + envelope * 0.72f).coerceIn(0f, 1f)
-            val color = if (envelope > 0.55f) {
-                lerpColor(barColor, accentColor, (envelope - 0.55f) / 0.45f)
-            } else {
-                barColor
-            }
+            val envelope = activeLevels[index]
+            val idle = idleLevels[index]
+            val ripple = 0.72f + 0.28f * sin(phase + position * 14f)
+            val active = envelope * ripple * swell
+            val halfHeight = maxHalfHeight * (idle * 0.65f * (1f - mix) + active * mix)
+            val level = idle * (1f - mix) + envelope * mix
+            val alpha = (0.28f + level * 0.72f).coerceIn(0f, 1f)
+            val color = lerpColor(barColor, accentColor, (level - 0.55f) / 0.45f)
 
             if (halfHeight <= radius * 1.15f) {
                 drawCircle(
@@ -176,4 +174,32 @@ private fun lerpColor(from: Color, to: Color, fraction: Float): Color {
         blue = from.blue + (to.blue - from.blue) * t,
         alpha = from.alpha + (to.alpha - from.alpha) * t
     )
+}
+
+private class WaveMotion(val phase: State<Float>, val swell: State<Float>)
+
+@Composable
+private fun rememberWaveMotion(): WaveMotion {
+    val infiniteTransition = rememberInfiniteTransition(label = "waveform_banner")
+
+    val phase = infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2f * Math.PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2600, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "waveform_phase"
+    )
+
+    val swell = infiniteTransition.animateFloat(
+        initialValue = 0.82f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1900, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "waveform_swell"
+    )
+    return remember(phase, swell) { WaveMotion(phase, swell) }
 }

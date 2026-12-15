@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
@@ -111,6 +112,7 @@ fun DolbyLogo(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun DolbyMainCard(
+    currentProfile: Int,
     enabled: Boolean,
     onEnabledChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier
@@ -127,7 +129,7 @@ fun DolbyMainCard(
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column {
-            Box(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(150.dp)
@@ -139,23 +141,46 @@ fun DolbyMainCard(
                                 MaterialTheme.colorScheme.surfaceContainerLow
                             )
                         )
-                    ),
-                contentAlignment = Alignment.Center
+                    )
+                    .padding(horizontal = 18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                AnimatedWaveformBanner(
+                val palette = profilePalette(currentProfile)
+                val tile = remember(palette) {
+                    val base = Color(0xFF222231)
+                    Brush.linearGradient(
+                        listOf(
+                            palette.start.copy(alpha = 0.55f).compositeOver(base),
+                            palette.end.copy(alpha = 0.42f).compositeOver(base)
+                        )
+                    )
+                }
+                val logoTint = Color.White.copy(alpha = 0.80f)
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(112.dp),
+                        .size(64.dp)
+                        .background(tile, RoundedCornerShape(16.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    DolbyLogo(
+                        modifier = Modifier.size(42.dp),
+                        leftColor = logoTint,
+                        rightColor = logoTint
+                    )
+                }
+                Spacer(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .height(58.dp)
+                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f))
+                )
+                AnimatedWaveformBanner(
+                    modifier = Modifier.weight(1f).height(92.dp),
                     barColor = MaterialTheme.colorScheme.primary,
                     accentColor = MaterialTheme.colorScheme.tertiary,
                     barCount = 56,
                     animated = enabled
-                )
-
-                DolbyLogo(
-                    modifier = Modifier.height(60.dp),
-                    leftColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    rightColor = MaterialTheme.colorScheme.primary
                 )
             }
 

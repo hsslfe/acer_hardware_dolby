@@ -172,6 +172,7 @@ private fun ModernDolbySettingsContent(
     ) {
         item {
             DolbyMainCard(
+                currentProfile = state.settings.currentProfile,
                 enabled = state.settings.enabled,
                 onEnabledChange = { viewModel.setDolbyEnabled(it) }
             )

@@ -112,7 +112,7 @@ fun ProfileCarousel(
                 ProfileCard(
                     profile = profiles[page],
                     icon = profileIcons[profileValue] ?: Icons.Default.Tune,
-                    palette = profilePalettes.getOrElse(profileValue) { profilePalettes[0] },
+                    palette = profilePalette(profileValue),
                     isSelected = page == pagerState.currentPage,
                     pageOffset = pageOffset,
                     onClick = {
@@ -168,7 +168,10 @@ private val profilePalettes = listOf(
     ProfilePalette(Color(0xFF7142B9), Color(0xFFB23289))  // Mood
 )
 
-private data class ProfilePalette(val start: Color, val end: Color)
+internal fun profilePalette(profile: Int): ProfilePalette =
+    profilePalettes.getOrElse(profile) { profilePalettes[0] }
+
+internal data class ProfilePalette(val start: Color, val end: Color)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
