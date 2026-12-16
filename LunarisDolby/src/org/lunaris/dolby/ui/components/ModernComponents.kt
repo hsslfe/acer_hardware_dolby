@@ -20,6 +20,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -130,6 +131,15 @@ fun DolbyMainCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(150.dp)
+                    .background(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                MaterialTheme.colorScheme.primaryContainer,
+                                MaterialTheme.colorScheme.secondaryContainer,
+                                MaterialTheme.colorScheme.surfaceContainerLow
+                            )
+                        )
+                    )
                     .padding(horizontal = 18.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
@@ -142,8 +152,8 @@ fun DolbyMainCard(
                 ) {
                     DolbyLogo(
                         modifier = Modifier.size(42.dp),
-                        leftColor = Color.Black,
-                        rightColor = Color.Black
+                        leftColor = MaterialTheme.colorScheme.onPrimary,
+                        rightColor = MaterialTheme.colorScheme.onPrimary
                     )
                 }
                 Spacer(
