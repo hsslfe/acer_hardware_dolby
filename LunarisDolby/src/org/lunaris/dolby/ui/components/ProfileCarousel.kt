@@ -25,6 +25,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
@@ -59,6 +60,8 @@ fun ProfileCarousel(
         6 to Icons.Default.Favorite
     )
     
+    val profilePalettes = rememberProfilePalettes()
+
     val initialPage = profileValues.indexOfFirst { it.toInt() == currentProfile }.coerceAtLeast(0)
     val pagerState = rememberPagerState(
         initialPage = initialPage,
@@ -112,7 +115,7 @@ fun ProfileCarousel(
                 ProfileCard(
                     profile = profiles[page],
                     icon = profileIcons[profileValue] ?: Icons.Default.Tune,
-                    palette = profilePalette(profileValue),
+                    palette = profilePalettes.getOrElse(profileValue) { profilePalettes[0] },
                     isSelected = page == pagerState.currentPage,
                     pageOffset = pageOffset,
                     onClick = {
@@ -146,7 +149,7 @@ fun ProfileCarousel(
                             .clip(CircleShape)
                             .background(
                                 if (isSelected)
-                                    profilePalettes[0].start
+                                    MaterialTheme.colorScheme.primary
                                 else
                                     MaterialTheme.colorScheme.outlineVariant
                             )
@@ -157,21 +160,34 @@ fun ProfileCarousel(
     }
 }
 
-// Indexed by dolby_profile_values, independent of the system accent.
-private val profilePalettes = listOf(
-    ProfilePalette(Color(0xFF504CFF), Color(0xFF5021C9)), // Dynamic
-    ProfilePalette(Color(0xFFA034CA), Color(0xFFCA275C)), // Movie
-    ProfilePalette(Color(0xFF1764CC), Color(0xFF007888)), // Music
-    ProfilePalette(Color(0xFFC32461), Color(0xFFAF5000)), // Game
-    ProfilePalette(Color(0xFF007A79), Color(0xFF330867)), // Work
-    ProfilePalette(Color(0xFFB54C11), Color(0xFFC32A49)), // Casual
-    ProfilePalette(Color(0xFF7142B9), Color(0xFFB23289))  // Mood
+/**
+ * A profile's colour pair, derived entirely from the active Material 3 scheme so
+ * the carousel follows dynamic colour instead of fixed brand gradients.
+ */
+internal data class ProfilePalette(
+    val start: Color,
+    val end: Color,
+    val content: Color
 )
 
-internal fun profilePalette(profile: Int): ProfilePalette =
-    profilePalettes.getOrElse(profile) { profilePalettes[0] }
+@Composable
+private fun rememberProfilePalettes(): List<ProfilePalette> {
+    val scheme = MaterialTheme.colorScheme
+    return remember(scheme) {
+        listOf(
+            ProfilePalette(scheme.primary, blend(scheme.primary, scheme.secondary, 0.35f), scheme.onPrimary),
+            ProfilePalette(scheme.primary, blend(scheme.primary, scheme.tertiary, 0.55f), scheme.onPrimary),
+            ProfilePalette(scheme.tertiary, blend(scheme.tertiary, scheme.primary, 0.35f), scheme.onTertiary),
+            ProfilePalette(scheme.tertiary, blend(scheme.tertiary, scheme.secondary, 0.55f), scheme.onTertiary),
+            ProfilePalette(scheme.secondary, blend(scheme.secondary, scheme.primary, 0.45f), scheme.onSecondary),
+            ProfilePalette(scheme.secondary, blend(scheme.secondary, scheme.tertiary, 0.55f), scheme.onSecondary),
+            ProfilePalette(scheme.primary, blend(scheme.primary, scheme.tertiary, 0.3f), scheme.onPrimary)
+        )
+    }
+}
 
-internal data class ProfilePalette(val start: Color, val end: Color)
+private fun blend(from: Color, to: Color, fraction: Float): Color =
+    lerpColor(from, to, fraction)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -207,7 +223,7 @@ private fun ProfileCard(
         shape = MaterialTheme.shapes.extraLarge,
         colors = CardDefaults.cardColors(
             containerColor = palette.end,
-            contentColor = Color.White
+            contentColor = palette.content
         ),
         elevation = CardDefaults.cardElevation(
             defaultElevation = if (isSelected) 6.dp else 0.dp
@@ -240,13 +256,13 @@ private fun ProfileCard(
                         .size(56.dp)
                         .scale(iconScale),
                     shape = CircleShape,
-                    color = Color.White.copy(alpha = 0.22f)
+                    color = palette.content.copy(alpha = 0.22f)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = icon,
                             contentDescription = null,
-                            tint = Color.White,
+                            tint = palette.content,
                             modifier = Modifier.size(36.dp)
                         )
                     }
@@ -258,7 +274,7 @@ private fun ProfileCard(
                     text = profile,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White,
+                    color = palette.content,
                     textAlign = TextAlign.Center
                 )
 
@@ -268,7 +284,7 @@ private fun ProfileCard(
                     Surface(
                         modifier = Modifier.height(2.dp).width(24.dp),
                         shape = CircleShape,
-                        color = Color.White
+                        color = palette.content
                     ) {}
                 }
             }
@@ -280,7 +296,7 @@ private fun ProfileCard(
                         .padding(10.dp)
                         .size(24.dp),
                     shape = CircleShape,
-                    color = Color.White
+                    color = palette.content
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(

@@ -20,9 +20,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
@@ -112,7 +110,6 @@ fun DolbyLogo(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun DolbyMainCard(
-    currentProfile: Int,
     enabled: Boolean,
     onEnabledChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier
@@ -133,40 +130,20 @@ fun DolbyMainCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(150.dp)
-                    .background(
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                MaterialTheme.colorScheme.primaryContainer,
-                                MaterialTheme.colorScheme.secondaryContainer,
-                                MaterialTheme.colorScheme.surfaceContainerLow
-                            )
-                        )
-                    )
                     .padding(horizontal = 18.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                val palette = profilePalette(currentProfile)
-                val tile = remember(palette) {
-                    val base = Color(0xFF222231)
-                    Brush.linearGradient(
-                        listOf(
-                            palette.start.copy(alpha = 0.55f).compositeOver(base),
-                            palette.end.copy(alpha = 0.42f).compositeOver(base)
-                        )
-                    )
-                }
-                val logoTint = Color.White.copy(alpha = 0.80f)
                 Box(
                     modifier = Modifier
                         .size(64.dp)
-                        .background(tile, RoundedCornerShape(16.dp)),
+                        .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(16.dp)),
                     contentAlignment = Alignment.Center
                 ) {
                     DolbyLogo(
                         modifier = Modifier.size(42.dp),
-                        leftColor = logoTint,
-                        rightColor = logoTint
+                        leftColor = Color.Black,
+                        rightColor = Color.Black
                     )
                 }
                 Spacer(
