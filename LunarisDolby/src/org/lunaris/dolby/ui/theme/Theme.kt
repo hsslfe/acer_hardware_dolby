@@ -11,6 +11,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
@@ -18,6 +19,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+
+private val DarkPageColor = Color(0xFF0F0F0F)
+private val DarkPreferenceColor = Color(0xFF181818)
 
 private val ExpressiveShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
@@ -128,12 +132,25 @@ fun DolbyTheme(
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
-    val colorScheme = when {
+    val baseScheme = when {
         dynamicColor -> {
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
         darkTheme -> DolbyDarkColorScheme
         else -> DolbyLightColorScheme
+    }
+
+    // The activity and page scaffolds use surfaceContainer. Cards and the
+    // bottom of the Dolby banner share surfaceContainerLow.
+    val colorScheme = if (darkTheme) {
+        baseScheme.copy(
+            background = DarkPageColor,
+            surface = DarkPageColor,
+            surfaceContainer = DarkPageColor,
+            surfaceContainerLow = DarkPreferenceColor
+        )
+    } else {
+        baseScheme
     }
 
     val view = LocalView.current

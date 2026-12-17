@@ -7,15 +7,18 @@ package org.lunaris.dolby.ui.components
 
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -41,81 +44,79 @@ fun FloatingNavToolbar(
     val isEqualizerSelected = currentRoute == "equalizer"
     val isAdvancedSelected = currentRoute == "advanced"
     
-    val containerColor = MaterialTheme.colorScheme.primaryContainer
-    val onContainerColor = MaterialTheme.colorScheme.onPrimaryContainer
-    val primaryColor = MaterialTheme.colorScheme.primary
-    val onPrimaryColor = MaterialTheme.colorScheme.onPrimary
+    val scheme = MaterialTheme.colorScheme
+    val dark = scheme.surface.luminance() < 0.5f
+    val containerColor = if (dark) scheme.surfaceContainerLow else scheme.primaryContainer
+    val onContainerColor = if (dark) scheme.onSurfaceVariant else scheme.onPrimaryContainer
+    val primaryColor = if (dark) lerp(scheme.primary, scheme.secondary, 0.15f) else scheme.primary
+    val onPrimaryColor = scheme.onPrimary
 
     Box(
         modifier = modifier.fillMaxWidth(),
         contentAlignment = Alignment.Center
     ) {
-        HorizontalFloatingToolbar(
-            expanded = true,
-            colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(
-                toolbarContainerColor = containerColor,
-                toolbarContentColor = onContainerColor
-            ),
+        Surface(
             modifier = Modifier
-                .padding(
-                    top = FloatingToolbarDefaults.ScreenOffset,
-                    bottom = FloatingToolbarDefaults.ScreenOffset
-                )
-                .shadow(
-                    elevation = 12.dp,
-                    shape = MaterialTheme.shapes.extraLarge,
-                    ambientColor = MaterialTheme.colorScheme.scrim,
-                    spotColor = MaterialTheme.colorScheme.scrim
-                )
+                .padding(vertical = FloatingToolbarDefaults.ScreenOffset)
+                .widthIn(max = 440.dp),
+            shape = CircleShape,
+            color = containerColor,
+            border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.45f))
         ) {
-            NavToolbarItem(
-                icon = Icons.Default.Home,
-                label = stringResource(R.string.home),
-                selected = isHomeSelected,
-                primaryColor = primaryColor,
-                onPrimaryColor = onPrimaryColor,
-                containerColor = containerColor,
-                onContainerColor = onContainerColor,
-                onClick = {
-                    scope.launch {
-                        haptic.performHaptic(HapticFeedbackHelper.HapticIntensity.CLICK)
+            Row(
+                modifier = Modifier.padding(5.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                NavToolbarItem(
+                    icon = Icons.Default.Home,
+                    label = stringResource(R.string.home),
+                    selected = isHomeSelected,
+                    modifier = if (isHomeSelected) Modifier.weight(1f, fill = false) else Modifier,
+                    primaryColor = primaryColor,
+                    onPrimaryColor = onPrimaryColor,
+                    onContainerColor = onContainerColor,
+                    onClick = {
+                        scope.launch {
+                            haptic.performHaptic(HapticFeedbackHelper.HapticIntensity.CLICK)
+                        }
+                        onNavigate("settings")
                     }
-                    onNavigate("settings")
-                }
-            )
-            
-            NavToolbarItem(
-                icon = Icons.Default.GraphicEq,
-                label = stringResource(R.string.equalizer),
-                selected = isEqualizerSelected,
-                isEqualizer = true,
-                primaryColor = primaryColor,
-                onPrimaryColor = onPrimaryColor,
-                containerColor = containerColor,
-                onContainerColor = onContainerColor,
-                onClick = {
-                    scope.launch {
-                        haptic.performHaptic(HapticFeedbackHelper.HapticIntensity.CLICK)
+                )
+
+                NavToolbarItem(
+                    icon = Icons.Default.GraphicEq,
+                    label = stringResource(R.string.equalizer),
+                    selected = isEqualizerSelected,
+                    modifier = if (isEqualizerSelected) Modifier.weight(1f, fill = false) else Modifier,
+                    isEqualizer = true,
+                    primaryColor = primaryColor,
+                    onPrimaryColor = onPrimaryColor,
+                    onContainerColor = onContainerColor,
+                    onClick = {
+                        scope.launch {
+                            haptic.performHaptic(HapticFeedbackHelper.HapticIntensity.CLICK)
+                        }
+                        onNavigate("equalizer")
                     }
-                    onNavigate("equalizer")
-                }
-            )
-            
-            NavToolbarItem(
-                icon = Icons.Default.Settings,
-                label = stringResource(R.string.advanced),
-                selected = isAdvancedSelected,
-                primaryColor = primaryColor,
-                onPrimaryColor = onPrimaryColor,
-                containerColor = containerColor,
-                onContainerColor = onContainerColor,
-                onClick = {
-                    scope.launch {
-                        haptic.performHaptic(HapticFeedbackHelper.HapticIntensity.CLICK)
+                )
+
+                NavToolbarItem(
+                    icon = Icons.Default.Tune,
+                    label = stringResource(R.string.advanced),
+                    selected = isAdvancedSelected,
+                    modifier = if (isAdvancedSelected) Modifier.weight(1f, fill = false) else Modifier,
+                    primaryColor = primaryColor,
+                    onPrimaryColor = onPrimaryColor,
+                    onContainerColor = onContainerColor,
+                    onClick = {
+                        scope.launch {
+                            haptic.performHaptic(HapticFeedbackHelper.HapticIntensity.CLICK)
+                        }
+                        onNavigate("advanced")
                     }
-                    onNavigate("advanced")
-                }
-            )
+                )
+            }
         }
     }
 }
@@ -128,7 +129,6 @@ private fun NavToolbarItem(
     selected: Boolean,
     primaryColor: Color,
     onPrimaryColor: Color,
-    containerColor: Color,
     onContainerColor: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -140,17 +140,18 @@ private fun NavToolbarItem(
         checked = selected,
         onCheckedChange = { onClick() },
         colors = ToggleButtonDefaults.toggleButtonColors(
-            containerColor = containerColor,
+            containerColor = Color.Transparent,
             contentColor = onContainerColor,
             checkedContainerColor = primaryColor,
             checkedContentColor = onPrimaryColor
         ),
         shapes = ToggleButtonDefaults.shapes(
-            androidx.compose.foundation.shape.CircleShape,
-            androidx.compose.foundation.shape.CircleShape,
-            androidx.compose.foundation.shape.CircleShape
+            CircleShape,
+            CircleShape,
+            CircleShape
         ),
-        modifier = modifier.height(56.dp)
+        contentPadding = PaddingValues(horizontal = 12.dp),
+        modifier = modifier.height(48.dp)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -170,13 +171,13 @@ private fun NavToolbarItem(
                                 contentDescription = label
                             },
                             color = if (selected) onPrimaryColor else onContainerColor,
-                            size = 24.dp
+                            size = 22.dp
                         )
                     } else {
                         Icon(
                             imageVector = icon,
                             contentDescription = label,
-                            modifier = Modifier.size(24.dp)
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                 }
@@ -200,10 +201,10 @@ private fun NavToolbarItem(
             ) {
                 Text(
                     text = label,
-                    fontSize = 16.sp,
+                    fontSize = 14.sp,
                     maxLines = 1,
                     softWrap = false,
-                    overflow = TextOverflow.Clip,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(start = ButtonDefaults.IconSpacing)
                 )
             }
