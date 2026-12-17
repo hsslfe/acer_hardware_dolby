@@ -64,7 +64,7 @@ fun FloatingNavToolbar(
             border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.45f))
         ) {
             Row(
-                modifier = Modifier.padding(5.dp),
+                modifier = Modifier.padding(6.dp),
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -150,8 +150,8 @@ private fun NavToolbarItem(
             CircleShape,
             CircleShape
         ),
-        contentPadding = PaddingValues(horizontal = 12.dp),
-        modifier = modifier.height(48.dp)
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        modifier = modifier.height(52.dp)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -171,13 +171,13 @@ private fun NavToolbarItem(
                                 contentDescription = label
                             },
                             color = if (selected) onPrimaryColor else onContainerColor,
-                            size = 22.dp
+                            size = 24.dp
                         )
                     } else {
                         Icon(
                             imageVector = icon,
                             contentDescription = label,
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier.size(24.dp)
                         )
                     }
                 }
@@ -201,7 +201,7 @@ private fun NavToolbarItem(
             ) {
                 Text(
                     text = label,
-                    fontSize = 14.sp,
+                    fontSize = 15.sp,
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis,
