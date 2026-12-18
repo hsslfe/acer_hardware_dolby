@@ -21,7 +21,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 
 private val DarkPageColor = Color(0xFF0F0F0F)
-private val DarkPreferenceColor = Color(0xFF262626)
+private val DarkPreferenceColor = Color(0xFF1A1A1A)
 
 private val ExpressiveShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
