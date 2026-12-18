@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import org.lunaris.dolby.R
+import org.lunaris.dolby.ui.theme.insetPreferenceBorder
 import org.lunaris.dolby.utils.*
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -61,7 +62,8 @@ fun FloatingNavToolbar(
                 .widthIn(max = 440.dp),
             shape = CircleShape,
             color = containerColor,
-            border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.45f))
+            border = scheme.insetPreferenceBorder
+                ?: BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.45f))
         ) {
             Row(
                 modifier = Modifier.padding(6.dp),
