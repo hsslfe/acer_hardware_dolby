@@ -32,6 +32,8 @@ import org.lunaris.dolby.R
 import org.lunaris.dolby.data.AppInfo
 import org.lunaris.dolby.domain.models.AppProfileUiState
 import org.lunaris.dolby.ui.components.ModernConfirmDialog
+import org.lunaris.dolby.ui.theme.insetPreferenceBorder
+import org.lunaris.dolby.ui.theme.insetPreferenceColor
 import org.lunaris.dolby.ui.viewmodel.AppProfileViewModel
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -351,8 +353,11 @@ private fun AppProfileItem(
                     color = if (isAssigned) {
                         MaterialTheme.colorScheme.primary
                     } else {
-                        MaterialTheme.colorScheme.surfaceContainerHighest
+                        MaterialTheme.colorScheme.insetPreferenceColor(
+                            MaterialTheme.colorScheme.surfaceContainerHighest
+                        )
                     },
+                    border = if (isAssigned) null else MaterialTheme.colorScheme.insetPreferenceBorder,
                     contentColor = if (isAssigned) {
                         MaterialTheme.colorScheme.onPrimary
                     } else {

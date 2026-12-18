@@ -19,7 +19,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -36,6 +35,8 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import org.lunaris.dolby.R
 import org.lunaris.dolby.domain.models.ProfileSettings
+import org.lunaris.dolby.ui.theme.insetPreferenceBorder
+import org.lunaris.dolby.ui.theme.insetPreferenceColor
 import org.lunaris.dolby.ui.viewmodel.DolbyViewModel
 import org.lunaris.dolby.utils.*
 
@@ -311,7 +312,7 @@ fun ModernSettingSwitch(
         targetValue = if (checked)
             MaterialTheme.colorScheme.secondaryContainer
         else
-            MaterialTheme.colorScheme.surfaceContainerHigh,
+            MaterialTheme.colorScheme.insetPreferenceColor(),
         animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
         label = "switch_row_container"
     )
@@ -325,10 +326,10 @@ fun ModernSettingSwitch(
         MaterialTheme.colorScheme.onSurfaceVariant
 
     Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(if (checked) MaterialTheme.shapes.extraLarge else MaterialTheme.shapes.large),
-        color = containerColor
+        modifier = modifier.fillMaxWidth(),
+        shape = if (checked) MaterialTheme.shapes.extraLarge else MaterialTheme.shapes.large,
+        color = containerColor,
+        border = if (checked) null else MaterialTheme.colorScheme.insetPreferenceBorder
     ) {
         Row(
             modifier = Modifier

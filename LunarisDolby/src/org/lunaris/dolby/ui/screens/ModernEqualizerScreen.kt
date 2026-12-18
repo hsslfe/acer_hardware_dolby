@@ -46,6 +46,8 @@ import kotlinx.coroutines.launch
 import org.lunaris.dolby.R
 import org.lunaris.dolby.data.autoeq.*
 import org.lunaris.dolby.ui.components.*
+import org.lunaris.dolby.ui.theme.insetPreferenceBorder
+import org.lunaris.dolby.ui.theme.insetPreferenceColor
 import org.lunaris.dolby.ui.viewmodel.EqualizerViewModel
 import org.lunaris.dolby.domain.models.*
 import org.lunaris.dolby.utils.*
@@ -1145,7 +1147,8 @@ fun ModernPresetSelector(
                     .fillMaxWidth()
                     .menuAnchor(),
                 shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh
+                color = MaterialTheme.colorScheme.insetPreferenceColor(),
+                border = MaterialTheme.colorScheme.insetPreferenceBorder
             ) {
                 Row(
                     modifier = Modifier
@@ -1622,7 +1625,12 @@ private fun AutoEqSelectionDialog(
                                 },
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = if (isSelected) MaterialTheme.shapes.extraLarge else MaterialTheme.shapes.large,
-                                color = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                color = if (isSelected) {
+                                    MaterialTheme.colorScheme.secondaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.insetPreferenceColor()
+                                },
+                                border = if (isSelected) null else MaterialTheme.colorScheme.insetPreferenceBorder,
                                 contentColor = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
                             ) {
                                 Row(

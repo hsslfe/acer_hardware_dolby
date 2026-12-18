@@ -6,6 +6,7 @@
 package org.lunaris.dolby.ui.theme
 
 import android.app.Activity
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -22,6 +23,14 @@ import androidx.core.view.WindowCompat
 
 private val DarkPageColor = Color(0xFF0F0F0F)
 private val DarkPreferenceColor = Color(0xFF1A1A1A)
+private val DarkInsetPreferenceColor = Color(0xFF101010)
+
+// Keep the card and the controls it contains distinct without changing selected Monet colors.
+internal fun ColorScheme.insetPreferenceColor(lightColor: Color = surfaceContainerHigh): Color =
+    if (surface == DarkPageColor) DarkInsetPreferenceColor else lightColor
+
+internal val ColorScheme.insetPreferenceBorder: BorderStroke?
+    get() = if (surface == DarkPageColor) BorderStroke(1.dp, outlineVariant) else null
 
 private val ExpressiveShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
