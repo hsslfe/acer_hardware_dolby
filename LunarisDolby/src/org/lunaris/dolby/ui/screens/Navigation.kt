@@ -18,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -29,6 +30,8 @@ import androidx.navigation.NavController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import org.lunaris.dolby.ui.components.FloatingNavToolbar
 import org.lunaris.dolby.ui.viewmodel.AppProfileViewModel
@@ -55,6 +58,22 @@ fun MainPagerScreen(
         pageCount = { 3 }
     )
     val coroutineScope = rememberCoroutineScope()
+
+    // A cancelled drag or nested fling can leave the pager idle between pages.
+    // Give regular flings and toolbar navigation priority over recovery.
+    LaunchedEffect(pagerState) {
+        snapshotFlow {
+            !pagerState.isScrollInProgress && pagerState.currentPageOffsetFraction != 0f
+        }.collect { needsSnap ->
+            if (needsSnap) {
+                delay(100)
+                if (!pagerState.isScrollInProgress && pagerState.currentPageOffsetFraction != 0f) {
+                    // A new gesture may cancel this animation without stopping the observer.
+                    launch { pagerState.animateScrollToPage(pagerState.currentPage) }
+                }
+            }
+        }
+    }
 
     val currentFakeRoute = when (pagerState.currentPage) {
         0 -> "settings"
