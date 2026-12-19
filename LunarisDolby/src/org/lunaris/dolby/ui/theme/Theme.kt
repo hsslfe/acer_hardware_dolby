@@ -23,11 +23,10 @@ import androidx.core.view.WindowCompat
 
 private val DarkPageColor = Color(0xFF0F0F0F)
 private val DarkPreferenceColor = Color(0xFF1A1A1A)
-private val DarkInsetPreferenceColor = Color(0xFF101010)
 
 // Keep the card and the controls it contains distinct without changing selected Monet colors.
 internal fun ColorScheme.insetPreferenceColor(lightColor: Color = surfaceContainerHigh): Color =
-    if (surface == DarkPageColor) DarkInsetPreferenceColor else lightColor
+    if (surface == DarkPageColor) surfaceContainerHigh else lightColor
 
 internal val ColorScheme.insetPreferenceBorder: BorderStroke?
     get() = if (surface == DarkPageColor) BorderStroke(1.dp, outlineVariant) else null
